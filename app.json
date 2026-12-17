@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "owner": "mikel29s-team",
     "android": {
       "package": "com.mikel2909.blocnotas",
       "permissions": [
@@ -22,14 +23,12 @@
           "photosPermission": "Permite acceder a tus videos para respaldarlos.",
           "savePhotosPermission": "Permite guardar copias de tus videos."
         }
-      ],
-      "expo-video"
+      ]
     ],
     "extra": {
       "eas": {
-        "projectId": "a47baf9c-2c00-4dcf-a1ae-2ea02afe1fde"
+        "projectId": "5ff098a3-99e2-48ba-92e8-983f9a934fb2"
       }
-    },
-    "owner": "mikel29s-team"
+    }
   }
 }
