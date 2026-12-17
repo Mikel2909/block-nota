@@ -1,10 +1,12 @@
 {
   "name": "bloc-notas-privado",
+  "main": "App.js",
   "version": "1.0.0",
-  "main": "expo/AppEntry.js",
   "scripts": {
     "start": "expo start",
-    "android": "expo run:android"
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "1.23.1",
@@ -14,7 +16,7 @@
     "expo-status-bar": "~2.0.0",
     "expo-video": "~2.0.0",
     "react": "18.3.1",
-    "react-native": "0.76.5"
+    "react-native": "0.76.9"
   },
   "private": true
 }
