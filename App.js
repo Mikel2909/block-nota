@@ -12,6 +12,7 @@ import {
   SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { registerRootComponent } from 'expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
@@ -45,7 +46,7 @@ function ReproductorModal({ uri, onClose }) {
   );
 }
 
-export default function App() {
+function App() {
   const [notes, setNotes] = useState([]);
   const [newNote, setNewNote] = useState('');
 
@@ -475,3 +476,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
+
+export default App;
+registerRootComponent(App);
