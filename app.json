@@ -1,29 +1,27 @@
 {
   "expo": {
-    "name": "Supervisor Cosecha",
-    "slug": "supervisor-cosecha",
-    "owner": "mikel29s-team",
+    "name": "Bloc de Notas",
+    "slug": "bloc-notas-privado",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "backgroundColor": "#ffffff"
-    },
+    "userInterfaceStyle": "dark",
     "android": {
-      "package": "com.mikel.supervisorcosecha",
+      "package": "com.mikel2909.blocnotas",
       "permissions": [
-        "NFC"
+        "READ_MEDIA_VIDEO",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
       ]
     },
-    "sdkVersion": "51.0.0",
-    "platforms": [
-      "ios",
-      "android"
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "5ff098a3-99e2-48ba-92e8-983f9a934fb2"
-      }
-    }
+    "plugins": [
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Permite acceder a tus videos para respaldarlos.",
+          "savePhotosPermission": "Permite guardar copias de tus videos."
+        }
+      ],
+      "expo-video"
+    ]
   }
 }
