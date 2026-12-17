@@ -9,9 +9,9 @@ import {
   Alert,
   Modal,
   ActivityIndicator,
-  SafeAreaView,
   StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
@@ -19,7 +19,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 
 // --- CONFIGURACIÓN ---
 const VAULT_PIN = '1234'; // Contraseña secreta
-const VAULT_DIR = FileSystem.documentDirectory + 'boveda_privada/';
+const VAULT_DIR = `${FileSystem.documentDirectory || ''}boveda_privada/`;
 const NOTES_KEY = '@bloc_notas_data';
 const VIDEOS_KEY = '@boveda_videos_index';
 
@@ -65,9 +65,11 @@ export default function App() {
 
   const inicializarAlmacenamiento = async () => {
     try {
-      const dirInfo = await FileSystem.getInfoAsync(VAULT_DIR);
-      if (!dirInfo.exists) {
-        await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true });
+      if (FileSystem.documentDirectory) {
+        const dirInfo = await FileSystem.getInfoAsync(VAULT_DIR);
+        if (!dirInfo.exists) {
+          await FileSystem.makeDirectoryAsync(VAULT_DIR, { intermediates: true });
+        }
       }
 
       const savedNotes = await AsyncStorage.getItem(NOTES_KEY);
@@ -83,7 +85,11 @@ export default function App() {
   const guardarNota = async () => {
     if (!newNote.trim()) return;
     const updated = [
-      { id: Date.now().toString(), text: newNote.trim(), date: new Date().toLocaleDateString() },
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        text: newNote.trim(),
+        date: new Date().toLocaleDateString(),
+      },
       ...notes,
     ];
     setNotes(updated);
@@ -98,7 +104,7 @@ export default function App() {
   };
 
   const validarPin = () => {
-    if (pinInput === VAULT_PIN) {
+    if (pinInput.trim() === VAULT_PIN) {
       setPinModalVisible(false);
       setPinInput('');
       setInVault(true);
@@ -109,13 +115,14 @@ export default function App() {
   };
 
   const esperarArchivoEstable = async (uri) => {
+    if (!uri) return false;
     const info1 = await FileSystem.getInfoAsync(uri);
-    if (!info1.exists || info1.size === 0) return false;
+    if (!info1.exists || !info1.size || info1.size === 0) return false;
 
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
     const info2 = await FileSystem.getInfoAsync(uri);
-    return info2.exists && info2.size === info1.size && info2.size > 0;
+    return Boolean(info2.exists && info2.size === info1.size && info2.size > 0);
   };
 
   const sincronizarVideosSeguros = async (borrarOriginal = false) => {
@@ -134,16 +141,16 @@ export default function App() {
       const media = await MediaLibrary.getAssetsAsync({
         mediaType: 'video',
         sortBy: ['creationTime'],
-        first: 5,
+        first: 10,
       });
 
       let nuevosCopiados = 0;
-      let listaActual = [...vaultVideos];
+      const listaActual = [...vaultVideos];
 
       for (const asset of media.assets) {
         if (listaActual.some((v) => v.originalId === asset.id)) continue;
 
-        setSyncStatus(`Verificando integridad de ${asset.filename}...`);
+        setSyncStatus(`Verificando integridad de ${asset.filename || 'video'}...`);
         const assetInfo = await MediaLibrary.getAssetInfoAsync(asset.id);
         const sourceUri = assetInfo.localUri || asset.uri;
 
@@ -152,18 +159,20 @@ export default function App() {
           continue;
         }
 
-        const destUri = VAULT_DIR + asset.filename;
-        setSyncStatus(`Copiando ${asset.filename}...`);
+        const safeName = `${asset.id}_${asset.filename || 'video.mp4'}`.replace(/\s+/g, '_');
+        const destUri = VAULT_DIR + safeName;
+
+        setSyncStatus(`Copiando ${asset.filename || safeName}...`);
         await FileSystem.copyAsync({ from: sourceUri, to: destUri });
 
         const origInfo = await FileSystem.getInfoAsync(sourceUri);
         const destInfo = await FileSystem.getInfoAsync(destUri);
 
-        if (destInfo.exists && destInfo.size === origInfo.size) {
+        if (destInfo.exists && origInfo.exists && destInfo.size === origInfo.size && destInfo.size > 0) {
           listaActual.unshift({
-            id: Date.now().toString() + Math.random(),
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             originalId: asset.id,
-            filename: asset.filename,
+            filename: asset.filename || safeName,
             uri: destUri,
             sizeMB: (destInfo.size / (1024 * 1024)).toFixed(2),
             date: new Date().toLocaleString(),
@@ -171,10 +180,14 @@ export default function App() {
           nuevosCopiados++;
 
           if (borrarOriginal) {
-            await MediaLibrary.deleteAssetsAsync([asset.id]);
+            try {
+              await MediaLibrary.deleteAssetsAsync([asset.id]);
+            } catch (delErr) {
+              console.warn('No se pudo borrar el original:', delErr);
+            }
           }
-        } else {
-          if (destInfo.exists) await FileSystem.deleteAsync(destUri, { idempotent: true });
+        } else if (destInfo.exists) {
+          await FileSystem.deleteAsync(destUri, { idempotent: true });
         }
       }
 
@@ -188,7 +201,7 @@ export default function App() {
           : 'No hay videos nuevos pendientes o aún se están guardando.'
       );
     } catch (error) {
-      Alert.alert('Error en copia', error.message);
+      Alert.alert('Error en copia', error?.message || 'Ocurrió un error inesperado');
     } finally {
       setIsSyncing(false);
       setSyncStatus('');
@@ -228,7 +241,7 @@ export default function App() {
             onPress={() => sincronizarVideosSeguros(false)}
             disabled={isSyncing}
           >
-            <Text style={styles.btnText}>Respaldar (mantener en Galería)</Text>
+            <Text style={styles.btnText}>Respaldar (mantener)</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -236,7 +249,7 @@ export default function App() {
             onPress={() => sincronizarVideosSeguros(true)}
             disabled={isSyncing}
           >
-            <Text style={styles.btnText}>Mover (solo en App)</Text>
+            <Text style={styles.btnText}>Mover a Bóveda</Text>
           </TouchableOpacity>
         </View>
 
@@ -284,10 +297,10 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
       <View style={styles.header}>
-        {/* PUERTA SECRETA: Mantener presionado "Mis Notas" por 15 segundos */}
+        {/* Mantener presionado "Mis Notas" por 3 segundos */}
         <TouchableOpacity
           activeOpacity={1}
-          delayLongPress={15000}
+          delayLongPress={3000}
           onLongPress={() => setPinModalVisible(true)}
         >
           <Text style={styles.headerTitle}>Mis Notas</Text>
@@ -312,6 +325,161 @@ export default function App() {
         keyExtractor={(item) => item.id}
         ListEmptyComponent={
           <Text style={styles.emptyText}>No tienes notas guardadas.</Text>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.noteCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.noteText}>{item.text}</Text>
+              <Text style={styles.noteDate}>{item.date}</Text>
+            </View>
+            <TouchableOpacity onPress={() => borrarNota(item.id)}>
+              <Text style={styles.deleteText}>✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      />
+
+      <Modal visible={pinModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Acceso restringido</Text>
+            <TextInput
+              style={styles.pinInput}
+              placeholder="PIN"
+              placeholderTextColor="#888"
+              keyboardType="numeric"
+              secureTextEntry
+              value={pinInput}
+              onChangeText={setPinInput}
+            />
+            <View style={styles.modalBtns}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#444' }]}
+                onPress={() => {
+                  setPinModalVisible(false);
+                  setPinInput('');
+                }}
+              >
+                <Text style={styles.btnText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalBtn} onPress={validarPin}>
+                <Text style={styles.btnText}>Entrar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#121212', paddingHorizontal: 16 },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2a2a2a',
+  },
+  headerTitle: { color: '#fff', fontSize: 22, fontWeight: 'bold' },
+  inputRow: { flexDirection: 'row', marginVertical: 14 },
+  input: {
+    flex: 1,
+    backgroundColor: '#1e1e1e',
+    color: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginRight: 10,
+  },
+  addBtn: {
+    backgroundColor: '#2563eb',
+    borderRadius: 8,
+    width: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  btnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  noteCard: {
+    flexDirection: 'row',
+    backgroundColor: '#1e1e1e',
+    padding: 14,
+    borderRadius: 8,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  noteText: { color: '#fff', fontSize: 15 },
+  noteDate: { color: '#777', fontSize: 12, marginTop: 4 },
+  deleteText: { color: '#ff5252', fontWeight: 'bold', paddingHorizontal: 8 },
+  emptyText: { color: '#666', textAlign: 'center', marginTop: 40 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalBox: {
+    width: '80%',
+    backgroundColor: '#1e1e1e',
+    padding: 20,
+    borderRadius: 12,
+  },
+  modalTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
+  pinInput: {
+    backgroundColor: '#121212',
+    color: '#fff',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 18,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  modalBtns: { flexDirection: 'row', justifyContent: 'space-between' },
+  modalBtn: {
+    flex: 1,
+    backgroundColor: '#2563eb',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  exitBtn: { backgroundColor: '#333', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 6 },
+  exitBtnText: { color: '#fff' },
+  syncRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 14 },
+  syncBtn: {
+    flex: 1,
+    backgroundColor: '#2563eb',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  moveBtn: { backgroundColor: '#0f766e' },
+  loadingBox: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  loadingText: { color: '#4da6ff', marginLeft: 10 },
+  videoCard: {
+    flexDirection: 'row',
+    backgroundColor: '#1e1e1e',
+    padding: 14,
+    borderRadius: 8,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  videoTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  videoMeta: { color: '#888', fontSize: 12, marginTop: 4 },
+  playerContainer: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
+  videoView: { width: '100%', height: '80%' },
+  closeVideoBtn: {
+    backgroundColor: '#2563eb',
+    padding: 14,
+    margin: 20,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+});
+      <Text style={styles.emptyText}>No tienes notas guardadas.</Text>
         }
         renderItem={({ item }) => (
           <View style={styles.noteCard}>
