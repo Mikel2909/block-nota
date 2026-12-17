@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -20,7 +22,17 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Build APK with EAS
+      - name: Initialize EAS project and build APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes eas-cli@latest build -p android --profile preview --non-interactive --no-wait
+        run: |
+          npx --yes eas-cli@latest init --account mikel29s-team --non-interactive --force || true
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .
+            git commit -m "Configure EAS project ID"
+            git push
+          fi
+          npx --yes eas-cli@latest build -p android --profile preview --non-interactive --no-wait
+          
