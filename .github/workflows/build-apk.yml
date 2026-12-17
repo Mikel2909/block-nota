@@ -28,4 +28,3 @@ jobs:
 
       - name: Build APK with EAS
         run: eas build -p android --profile preview --non-interactive --no-wait
-      
