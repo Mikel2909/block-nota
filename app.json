@@ -10,7 +10,9 @@
       "permissions": [
         "READ_MEDIA_VIDEO",
         "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE"
+        "WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "plugins": [
@@ -22,6 +24,12 @@
         }
       ],
       "expo-video"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a47baf9c-2c00-4dcf-a1ae-2ea02afe1fde"
+      }
+    },
+    "owner": "mikel29s-team"
   }
 }
