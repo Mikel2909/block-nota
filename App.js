@@ -226,7 +226,7 @@ export default function App() {
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle="light-content" />
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>🔒 Bóveda Privada</Text>
+          <Text style={styles.headerTitle}>Boveda Privada</Text>
           <TouchableOpacity style={styles.exitBtn} onPress={() => setInVault(false)}>
             <Text style={styles.exitBtnText}>Salir</Text>
           </TouchableOpacity>
@@ -246,7 +246,7 @@ export default function App() {
             onPress={() => sincronizarVideosSeguros(true)}
             disabled={isSyncing}
           >
-            <Text style={styles.btnText}>Mover a Bóveda</Text>
+            <Text style={styles.btnText}>Mover a Boveda</Text>
           </TouchableOpacity>
         </View>
 
@@ -261,7 +261,7 @@ export default function App() {
           data={vaultVideos}
           keyExtractor={(item) => item.id}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>No hay videos en la bóveda todavía.</Text>
+            <Text style={styles.emptyText}>No hay videos en la boveda todavia.</Text>
           }
           renderItem={({ item }) => (
             <View style={styles.videoCard}>
@@ -270,10 +270,10 @@ export default function App() {
                 onPress={() => setPlayingUri(item.uri)}
               >
                 <Text style={styles.videoTitle} numberOfLines={1}>
-                  🎬 {item.filename}
+                  {item.filename}
                 </Text>
                 <Text style={styles.videoMeta}>
-                  {item.sizeMB} MB • {item.date}
+                  {item.sizeMB} MB - {item.date}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => eliminarVideoBoveda(item)}>
@@ -306,8 +306,176 @@ export default function App() {
       <View style={styles.inputRow}>
         <TextInput
           style={styles.input}
-          placeholder="Escribe una nota rápida..."
+          placeholder="Escribe una nota rapida..."
           placeholderTextColor="#888"
+          value={newNote}
+          onChangeText={setNewNote}
+        />
+        <TouchableOpacity style={styles.addBtn} onPress={guardarNota}>
+          <Text style={styles.btnText}>+</Text>
+        </TouchableOpacity>
+      </View>
+
+      <FlatList
+        data={notes}
+        keyExtractor={(item) => item.id}
+        ListEmptyComponent={
+          <Text style={styles.emptyText}>No tienes notas guardadas.</Text>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.noteCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.noteText}>{item.text}</Text>
+              <Text style={styles.noteDate}>{item.date}</Text>
+            </View>
+            <TouchableOpacity onPress={() => borrarNota(item.id)}>
+              <Text style={styles.deleteText}>X</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      />
+
+      <Modal visible={pinModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Acceso restringido</Text>
+            <TextInput
+              style={styles.pinInput}
+              placeholder="PIN"
+              placeholderTextColor="#888"
+              keyboardType="numeric"
+              secureTextEntry
+              value={pinInput}
+              onChangeText={setPinInput}
+            />
+            <View style={styles.modalBtns}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#444' }]}
+                onPress={() => {
+                  setPinModalVisible(false);
+                  setPinInput('');
+                }}
+              >
+                <Text style={styles.btnText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalBtn} onPress={validarPin}>
+                <Text style={styles.btnText}>Entrar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#121212', paddingHorizontal: 16 },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#2a2a2a',
+  },
+  headerTitle: { color: '#fff', fontSize: 22, fontWeight: 'bold' },
+  inputRow: { flexDirection: 'row', marginVertical: 14 },
+  input: {
+    flex: 1,
+    backgroundColor: '#1e1e1e',
+    color: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginRight: 10,
+  },
+  addBtn: {
+    backgroundColor: '#2563eb',
+    borderRadius: 8,
+    width: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  btnText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  noteCard: {
+    flexDirection: 'row',
+    backgroundColor: '#1e1e1e',
+    padding: 14,
+    borderRadius: 8,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  noteText: { color: '#fff', fontSize: 15 },
+  noteDate: { color: '#777', fontSize: 12, marginTop: 4 },
+  deleteText: { color: '#ff5252', fontWeight: 'bold', paddingHorizontal: 8 },
+  emptyText: { color: '#666', textAlign: 'center', marginTop: 40 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalBox: {
+    width: '80%',
+    backgroundColor: '#1e1e1e',
+    padding: 20,
+    borderRadius: 12,
+  },
+  modalTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold', marginBottom: 12 },
+  pinInput: {
+    backgroundColor: '#121212',
+    color: '#fff',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 18,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  modalBtns: { flexDirection: 'row', justifyContent: 'space-between' },
+  modalBtn: {
+    flex: 1,
+    backgroundColor: '#2563eb',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  exitBtn: { backgroundColor: '#333', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 6 },
+  exitBtnText: { color: '#fff' },
+  syncRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 14 },
+  syncBtn: {
+    flex: 1,
+    backgroundColor: '#2563eb',
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  moveBtn: { backgroundColor: '#0f766e' },
+  loadingBox: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  loadingText: { color: '#4da6ff', marginLeft: 10 },
+  videoCard: {
+    flexDirection: 'row',
+    backgroundColor: '#1e1e1e',
+    padding: 14,
+    borderRadius: 8,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  videoTitle: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  videoMeta: { color: '#888', fontSize: 12, marginTop: 4 },
+  playerContainer: { flex: 1, backgroundColor: '#000', justifyContent: 'center' },
+  videoView: { width: '100%', height: '80%' },
+  closeVideoBtn: {
+    backgroundColor: '#2563eb',
+    padding: 14,
+    margin: 20,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+});
+      placeholderTextColor="#888"
           value={newNote}
           onChangeText={setNewNote}
         />
