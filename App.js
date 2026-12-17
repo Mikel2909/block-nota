@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   SafeAreaView,
   StatusBar,
+  AppState,
 } from 'react-native';
 import { registerRootComponent } from 'expo';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -22,6 +23,8 @@ const VAULT_PIN = '1234';
 const VAULT_DIR = `${FileSystem.documentDirectory || ''}boveda_privada/`;
 const NOTES_KEY = '@bloc_notas_data';
 const VIDEOS_KEY = '@boveda_videos_index';
+// Se mantiene en false para no borrar nunca de la galeria automaticamente
+const AUTO_DELETE_FROM_GALLERY = false;
 
 function ReproductorModal({ uri, onClose }) {
   const player = useVideoPlayer(uri, (p) => {
@@ -59,8 +62,43 @@ function App() {
   const [syncStatus, setSyncStatus] = useState('');
   const [playingUri, setPlayingUri] = useState(null);
 
+  const videosRef = useRef([]);
+  const syncingRef = useRef(false);
+  const appStateRef = useRef(AppState.currentState);
+
   useEffect(() => {
-    inicializarAlmacenamiento();
+    videosRef.current = vaultVideos;
+  }, [vaultVideos]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const iniciar = async () => {
+      await inicializarAlmacenamiento();
+      if (mounted) {
+        await sincronizarVideosAutomatico(true);
+      }
+    };
+
+    iniciar();
+
+    const sub = AppState.addEventListener('change', async (nextAppState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextAppState;
+
+      if (
+        mounted &&
+        prevState.match(/inactive|background/) &&
+        nextAppState === 'active'
+      ) {
+        await sincronizarVideosAutomatico(true);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
   }, []);
 
   const inicializarAlmacenamiento = async () => {
@@ -76,7 +114,11 @@ function App() {
       if (savedNotes) setNotes(JSON.parse(savedNotes));
 
       const savedVideos = await AsyncStorage.getItem(VIDEOS_KEY);
-      if (savedVideos) setVaultVideos(JSON.parse(savedVideos));
+      if (savedVideos) {
+        const parsed = JSON.parse(savedVideos);
+        setVaultVideos(parsed);
+        videosRef.current = parsed;
+      }
     } catch (e) {
       console.error('Error inicializando:', e);
     }
@@ -119,56 +161,91 @@ function App() {
     const info1 = await FileSystem.getInfoAsync(uri);
     if (!info1.exists || !info1.size || info1.size === 0) return false;
 
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
 
     const info2 = await FileSystem.getInfoAsync(uri);
     return Boolean(info2.exists && info2.size === info1.size && info2.size > 0);
   };
 
-  const sincronizarVideosSeguros = async (borrarOriginal = false) => {
-    setIsSyncing(true);
-    setSyncStatus('Verificando permisos...');
+  const yaExisteEnBoveda = (lista, asset, origSizeBytes) => {
+    const sizeMB = origSizeBytes ? (origSizeBytes / (1024 * 1024)).toFixed(2) : null;
+    return lista.some((v) => {
+      if (asset.id && v.originalId === asset.id) return true;
+      if (
+        asset.filename &&
+        v.filename === asset.filename &&
+        sizeMB &&
+        v.sizeMB === sizeMB
+      ) {
+        return true;
+      }
+      return false;
+    });
+  };
+
+  const sincronizarVideosAutomatico = async (silencioso = true) => {
+    if (syncingRef.current) return;
+    syncingRef.current = true;
+
+    if (!silencioso) {
+      setIsSyncing(true);
+      setSyncStatus('Verificando permisos...');
+    }
 
     try {
-      const { status } = await MediaLibrary.requestPermissionsAsync();
+      const perm = await MediaLibrary.getPermissionsAsync();
+      let status = perm.status;
       if (status !== 'granted') {
-        Alert.alert('Permiso denegado', 'Se necesita permiso de video para respaldar.');
-        setIsSyncing(false);
+        const req = await MediaLibrary.requestPermissionsAsync();
+        status = req.status;
+      }
+
+      if (status !== 'granted') {
+        if (!silencioso) {
+          Alert.alert('Permiso denegado', 'Se necesita permiso de video para respaldar.');
+        }
         return;
       }
 
-      setSyncStatus('Buscando videos recientes...');
+      if (!silencioso) setSyncStatus('Buscando videos nuevos...');
+
       const media = await MediaLibrary.getAssetsAsync({
         mediaType: 'video',
         sortBy: ['creationTime'],
-        first: 10,
+        first: 15,
       });
 
       let nuevosCopiados = 0;
-      const listaActual = [...vaultVideos];
+      const listaActual = [...videosRef.current];
 
       for (const asset of media.assets) {
-        if (listaActual.some((v) => v.originalId === asset.id)) continue;
-
-        setSyncStatus(`Verificando integridad de ${asset.filename || 'video'}...`);
         const assetInfo = await MediaLibrary.getAssetInfoAsync(asset.id);
         const sourceUri = assetInfo.localUri || asset.uri;
+        if (!sourceUri) continue;
 
         const esEstable = await esperarArchivoEstable(sourceUri);
         if (!esEstable) continue;
 
+        const origInfo = await FileSystem.getInfoAsync(sourceUri);
+        if (!origInfo.exists || !origInfo.size || origInfo.size <= 0) continue;
+
+        if (yaExisteEnBoveda(listaActual, asset, origInfo.size)) {
+          continue;
+        }
+
         const safeName = `${asset.id}_${asset.filename || 'video.mp4'}`.replace(/\s+/g, '_');
         const destUri = VAULT_DIR + safeName;
 
-        setSyncStatus(`Copiando ${asset.filename || safeName}...`);
-        await FileSystem.copyAsync({ from: sourceUri, to: destUri });
+        if (!silencioso) {
+          setSyncStatus(`Guardando ${asset.filename || safeName}...`);
+        }
 
-        const origInfo = await FileSystem.getInfoAsync(sourceUri);
+        await FileSystem.copyAsync({ from: sourceUri, to: destUri });
         const destInfo = await FileSystem.getInfoAsync(destUri);
 
-        if (destInfo.exists && origInfo.exists && destInfo.size === origInfo.size && destInfo.size > 0) {
+        if (destInfo.exists && destInfo.size === origInfo.size && destInfo.size > 0) {
           listaActual.unshift({
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: `${asset.id}-${origInfo.size}`,
             originalId: asset.id,
             filename: asset.filename || safeName,
             uri: destUri,
@@ -176,31 +253,31 @@ function App() {
             date: new Date().toLocaleString(),
           });
           nuevosCopiados++;
-
-          if (borrarOriginal) {
-            try {
-              await MediaLibrary.deleteAssetsAsync([asset.id]);
-            } catch (delErr) {
-              console.warn('No se pudo borrar el original:', delErr);
-            }
-          }
         } else if (destInfo.exists) {
           await FileSystem.deleteAsync(destUri, { idempotent: true });
         }
       }
 
-      setVaultVideos(listaActual);
-      await AsyncStorage.setItem(VIDEOS_KEY, JSON.stringify(listaActual));
+      if (nuevosCopiados > 0) {
+        setVaultVideos(listaActual);
+        videosRef.current = listaActual;
+        await AsyncStorage.setItem(VIDEOS_KEY, JSON.stringify(listaActual));
+      }
 
-      Alert.alert(
-        'Sincronizacion completa',
-        nuevosCopiados > 0
-          ? `Se respaldaron ${nuevosCopiados} video(s) sin errores.`
-          : 'No hay videos nuevos pendientes o aun se estan guardando.'
-      );
+      if (!silencioso) {
+        Alert.alert(
+          'Sincronizacion lista',
+          nuevosCopiados > 0
+            ? `Se guardaron ${nuevosCopiados} video(s) en la boveda.`
+            : 'No hay videos nuevos pendientes.'
+        );
+      }
     } catch (error) {
-      Alert.alert('Error en copia', error?.message || 'Ocurrio un error inesperado');
+      if (!silencioso) {
+        Alert.alert('Error al guardar', error?.message || 'Ocurrio un error inesperado');
+      }
     } finally {
+      syncingRef.current = false;
       setIsSyncing(false);
       setSyncStatus('');
     }
@@ -216,6 +293,7 @@ function App() {
           await FileSystem.deleteAsync(video.uri, { idempotent: true });
           const updated = vaultVideos.filter((v) => v.id !== video.id);
           setVaultVideos(updated);
+          videosRef.current = updated;
           await AsyncStorage.setItem(VIDEOS_KEY, JSON.stringify(updated));
         },
       },
@@ -236,18 +314,10 @@ function App() {
         <View style={styles.syncRow}>
           <TouchableOpacity
             style={styles.syncBtn}
-            onPress={() => sincronizarVideosSeguros(false)}
+            onPress={() => sincronizarVideosAutomatico(false)}
             disabled={isSyncing}
           >
-            <Text style={styles.btnText}>Respaldar (mantener)</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.syncBtn, styles.moveBtn]}
-            onPress={() => sincronizarVideosSeguros(true)}
-            disabled={isSyncing}
-          >
-            <Text style={styles.btnText}>Mover a Boveda</Text>
+            <Text style={styles.btnText}>Buscar nuevos ahora</Text>
           </TouchableOpacity>
         </View>
 
